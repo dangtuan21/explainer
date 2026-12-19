@@ -48,7 +48,10 @@
   .side span{display:block;font-size:10px;font-weight:600;color:var(--mute);margin-top:-2px}
   #freezeBtn{width:76px;height:76px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:24px}
   #freezeBtn.on{background:var(--accent);border-color:#cfe0ff}
-  #fps{position:absolute;left:12px;right:12px;text-align:center;bottom:calc(112px + var(--safeB));font-size:11px;color:#c9d2e3;background:rgba(0,0,0,.35);padding:2px 7px;border-radius:8px}
+  #best{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(120px + var(--safeB));background:rgba(12,15,22,.78);backdrop-filter:blur(10px);color:#fff;font-size:30px;font-weight:800;padding:10px 22px;border-radius:999px;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;cursor:pointer;transition:opacity .25s}
+  #best b{color:var(--accent2);margin-left:10px}
+  #best.off{opacity:0;pointer-events:none}
+  #fps{position:absolute;left:12px;right:12px;text-align:center;bottom:calc(190px + var(--safeB));font-size:11px;color:#c9d2e3;background:rgba(0,0,0,.35);padding:2px 7px;border-radius:8px}
 
   /* ---------- bottom sheet ---------- */
   #sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .25s}
@@ -118,6 +121,7 @@
     <div id="chips"></div>
   </div>
   <div id="hint">Point at furniture or appliances…</div>
+  <div id="best" class="off"></div>
   <div id="fps" class="hidden"></div>
   <div id="bottom">
     <button class="side" id="photoBtn2" title="Pick a photo">🖼️</button>
@@ -175,7 +179,7 @@
   <div class="toggle">Use GPU when available (faster)<input type="checkbox" id="optGpu"></div>
   <div class="toggle">Read new objects aloud<input type="checkbox" id="optSpeak"></div>
   <div class="toggle">Show confidence %<input type="checkbox" id="optPct"></div>
-  <div class="toggle">Show speed (FPS)<input type="checkbox" id="optFps"></div>
+  <div class="toggle">Show technical details<input type="checkbox" id="optFps"></div>
   <div class="field"><label>Anthropic API key (for ✨ Ask AI)</label>
     <input type="password" id="optKey" placeholder="sk-ant-…" autocomplete="off">
     <div class="note">Optional. Stored only in this browser and sent only to api.anthropic.com when you tap Ask AI. Fine for a personal prototype; a public app should call the AI through your own server instead.</div>
@@ -366,9 +370,10 @@ const info = cls => KB[cls] || {emoji:'🔹',name:{en:cls,vi:cls,es:cls},room:''
 // =====================================================================
 const $ = s => document.querySelector(s);
 const SKEY = 'explainer:settings:v1';
-const settings = Object.assign({lang:'en', minScore:0.35, base:'smart', gpu:true, autoSpeak:false, showPct:false, showFps:true, apiKey:'', aiModel:'claude-haiku-5-5'},
+const settings = Object.assign({lang:'en', minScore:0.35, base:'smart', gpu:true, autoSpeak:false, showPct:false, showFps:false, apiKey:'', aiModel:'claude-haiku-5-5'},
   (()=>{ try{ return JSON.parse(localStorage.getItem(SKEY)||'{}'); }catch(e){ return {}; } })());
-if(!settings.v4){ settings.v2=settings.v3=settings.v4=true; settings.base='smart'; settings.minScore=0.35; settings.showFps=true; try{ localStorage.setItem(SKEY, JSON.stringify(settings)); }catch(e){} }
+if(!settings.v4){ settings.v2=settings.v3=settings.v4=true; settings.base='smart'; settings.minScore=0.35; try{ localStorage.setItem(SKEY, JSON.stringify(settings)); }catch(e){} }
+if(!settings.v5){ settings.v5=true; settings.showFps=false; try{ localStorage.setItem(SKEY, JSON.stringify(settings)); }catch(e){} }
 const save = () => { try{ localStorage.setItem(SKEY, JSON.stringify(settings)); }catch(e){} };
 const LANG = {en:{name:'English',tts:'en-US'}, vi:{name:'Vietnamese',tts:'vi-VN'}, es:{name:'Spanish',tts:'es-ES'}};
 const nameOf = cls => info(cls).name[settings.lang] || info(cls).name.en;
@@ -683,6 +688,16 @@ function draw(){
   }
 }
 
+let bestTrack=null;
+function updateBest(){
+  const t=visibleTracks().sort((a,b)=>b.score-a.score)[0], el=$('#best');
+  bestTrack=t||null;
+  if(!t){ el.classList.add('off'); return; }
+  const html=`${info(t.cls).emoji} ${esc(nameOf(t.cls))}<b>${Math.round(t.score*100)}%</b>`;
+  if(el.dataset.h!==html){ el.innerHTML=html; el.dataset.h=html; }
+  el.classList.remove('off');
+}
+$('#best').addEventListener('click',()=>{ if(bestTrack) openObject(bestTrack); });
 function updateChips(){
   const counts={}; for(const t of visibleTracks()) counts[t.cls]=(counts[t.cls]||0)+1;
   const keys=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]);
@@ -703,7 +718,7 @@ function frameLoop(now){
   if(!running) return;
   detectOnce();
   draw();
-  if(now-lastChip>300){ lastChip=now; updateChips(); const f=$('#fps'); f.classList.toggle('hidden',!settings.showFps); f.textContent=[`${fpsAvg.toFixed(1)} fps`, model?(model.backend()==='webgpu'?'GPU':model.backend()==='wasm'?'CPU':model.backend()):'loading…', diag.top&&`best: ${diag.top}`, `min ${Math.round(settings.minScore*100)}%`, diag.extras, diag.selftest, diag.err&&`⚠ ${diag.err}`].filter(Boolean).join(' · '); }
+  if(now-lastChip>300){ lastChip=now; updateChips(); updateBest(); const f=$('#fps'); f.classList.toggle('hidden',!settings.showFps); f.textContent=[`${fpsAvg.toFixed(1)} fps`, model?(model.backend()==='webgpu'?'GPU':model.backend()==='wasm'?'CPU':model.backend()):'loading…', diag.top&&`best: ${diag.top}`, `min ${Math.round(settings.minScore*100)}%`, diag.extras, diag.selftest, diag.err&&`⚠ ${diag.err}`].filter(Boolean).join(' · '); }
   requestAnimationFrame(frameLoop);
 }
 

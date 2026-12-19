@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0d12">
+<title>Explainer</title>
+<style>
+  :root{--bg:#0b0d12;--card:#151924;--ink:#f4f6fb;--mute:#9aa3b5;--accent:#5b8cff;--accent2:#7cf0c5;--safeT:env(safe-area-inset-top,0px);--safeB:env(safe-area-inset-bottom,0px)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+  button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
+  .hidden{display:none!important}
+
+  /* ---------- start screen ---------- */
+  #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 26px calc(32px + var(--safeB));text-align:center;
+    background:radial-gradient(120% 80% at 50% 0%,#1d2a52 0%,#0b0d12 60%)}
+  .logo{width:92px;height:92px;border-radius:26px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-size:46px;box-shadow:0 18px 50px rgba(91,140,255,.35)}
+  #start h1{font-size:38px;margin:22px 0 6px;letter-spacing:-.5px}
+  #start p{color:var(--mute);max-width:340px;line-height:1.5;margin:0 0 26px}
+  .bigbtn{background:var(--accent);color:#fff;font-weight:700;font-size:17px;padding:16px 28px;border-radius:16px;width:min(320px,100%);box-shadow:0 10px 30px rgba(91,140,255,.35)}
+  .ghost{margin-top:12px;color:var(--mute);font-weight:600;padding:12px 16px;border-radius:12px;width:min(320px,100%);border:1px solid #2a3142}
+  .privacy{font-size:12px;color:#6f788b;margin-top:22px;max-width:320px;line-height:1.45}
+  #status{margin-top:16px;font-size:13px;color:var(--accent2);min-height:18px}
+  .err{color:#ff8a8a!important}
+
+  /* ---------- camera view ---------- */
+  #app{position:fixed;inset:0}
+  #stage{position:absolute;inset:0;overflow:hidden;background:#000}
+  #video,#photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  #photo{object-fit:contain;background:#000}
+  #overlay{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
+  #top{position:absolute;left:0;right:0;top:0;padding:calc(10px + var(--safeT)) 12px 26px;background:linear-gradient(#000a,#0000);display:flex;flex-direction:column;gap:8px;pointer-events:none}
+  .row{display:flex;align-items:center;gap:8px}
+  .brand{font-weight:800;font-size:18px;letter-spacing:-.2px;flex:1}
+  .brand small{font-weight:600;font-size:11px;color:var(--accent2);margin-left:6px;vertical-align:2px}
+  .iconbtn{pointer-events:auto;width:40px;height:40px;border-radius:12px;background:rgba(20,24,34,.6);backdrop-filter:blur(10px);display:grid;place-items:center;font-size:18px}
+  #chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;pointer-events:auto;padding-bottom:2px}
+  #chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;background:rgba(20,24,34,.7);backdrop-filter:blur(10px);border-radius:999px;padding:6px 11px;font-size:13px;font-weight:600;white-space:nowrap}
+  .chip b{color:var(--accent2);margin-left:3px}
+  #hint{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);background:rgba(20,24,34,.72);backdrop-filter:blur(10px);padding:12px 16px;border-radius:14px;font-size:14px;color:#dfe5f1;text-align:center;max-width:78%;pointer-events:none;transition:opacity .4s}
+  #bottom{position:absolute;left:0;right:0;bottom:0;padding:22px 20px calc(18px + var(--safeB));background:linear-gradient(#0000,#000b);display:flex;align-items:center;justify-content:space-between}
+  .side{width:56px;height:56px;border-radius:18px;background:rgba(20,24,34,.65);backdrop-filter:blur(10px);display:grid;place-items:center;font-size:22px}
+  .side span{display:block;font-size:10px;font-weight:600;color:var(--mute);margin-top:-2px}
+  #freezeBtn{width:76px;height:76px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:24px}
+  #freezeBtn.on{background:var(--accent);border-color:#cfe0ff}
+  #fps{position:absolute;right:12px;bottom:calc(112px + var(--safeB));font-size:11px;color:#c9d2e3;background:rgba(0,0,0,.35);padding:2px 7px;border-radius:8px}
+
+  /* ---------- bottom sheet ---------- */
+  #sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .25s}
+  #sheetBg.show{opacity:1;pointer-events:auto}
+  .sheet{position:fixed;left:0;right:0;bottom:0;max-height:82vh;overflow-y:auto;background:var(--card);border-radius:22px 22px 0 0;padding:10px 20px calc(22px + var(--safeB));transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);box-shadow:0 -10px 40px rgba(0,0,0,.4)}
+  .sheet.show{transform:none}
+  .grab{width:42px;height:5px;border-radius:3px;background:#39415a;margin:0 auto 12px}
+  .head{display:flex;gap:14px;align-items:center}
+  #sThumb{width:76px;height:76px;border-radius:14px;object-fit:cover;background:#222;flex:none}
+  .emoji{font-size:28px;margin-right:4px}
+  #sName{font-size:24px;font-weight:800;margin:0;line-height:1.15}
+  #sSub{color:var(--mute);font-size:13px;margin-top:3px}
+  .conf{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#22304f;color:#a9c2ff;margin-top:6px}
+  #sDesc{font-size:15px;line-height:1.55;margin:14px 0 8px;color:#e3e8f2}
+  .tip{background:#1c2232;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;color:#cdd6e6}
+  .tip b{color:var(--accent2)}
+  .actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .act{flex:1;min-width:110px;background:#232a3b;border-radius:12px;padding:12px;font-weight:700;font-size:14px}
+  .act.primary{background:var(--accent);color:#fff}
+  .ask{display:flex;gap:8px;margin-top:10px}
+  .ask input{flex:1;min-width:0;background:#0f131c;border:1px solid #2a3142;color:var(--ink);border-radius:12px;padding:12px;font-size:15px}
+  .ask button{background:#232a3b;border-radius:12px;padding:0 14px;font-weight:700}
+  .ai{margin-top:14px;background:#10151f;border:1px solid #263050;border-radius:14px;padding:12px 14px;font-size:14.5px;line-height:1.55;color:#e2e8f4}
+  .ai .lbl{font-size:11px;font-weight:800;color:#a9c2ff;letter-spacing:.4px;margin-bottom:6px}
+  .ai ul{margin:6px 0;padding-left:18px}
+  .ai p{margin:6px 0}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid #a9c2ff;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  /* ---------- settings ---------- */
+  .field{margin:16px 0}
+  .field label{display:block;font-size:13px;font-weight:700;color:var(--mute);margin-bottom:7px}
+  .field select,.field input[type=password],.field input[type=text]{width:100%;background:#0f131c;border:1px solid #2a3142;color:var(--ink);border-radius:12px;padding:12px;font-size:15px}
+  .toggle{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #222a3b;font-size:15px}
+  .toggle input{width:22px;height:22px;accent-color:var(--accent)}
+  .note{font-size:12px;color:#7d879b;line-height:1.45;margin-top:6px}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  h2.sh{margin:0 0 4px;font-size:21px}
+</style>
+</head>
+<body>
+
+<!-- ================= START ================= -->
+<section id="start">
+  <div class="logo">🔎</div>
+  <h1>Explainer</h1>
+  <p>Point your camera around the house. Explainer spots everyday things like tables, chairs and TVs, and tells you about them.</p>
+  <button class="bigbtn" id="startBtn">📷 Start camera</button>
+  <button class="ghost" id="photoBtn">🖼️ Use a photo instead</button>
+  <div id="status"></div>
+  <div class="privacy">🔒 Detection runs on your phone. No images leave the device unless you tap <b>Ask AI</b>.</div>
+</section>
+
+<!-- ================= CAMERA APP ================= -->
+<section id="app" class="hidden">
+  <div id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <img id="photo" class="hidden" alt="">
+    <canvas id="overlay"></canvas>
+  </div>
+  <div id="top">
+    <div class="row">
+      <div class="brand">Explainer<small id="liveTag">● LIVE</small></div>
+      <button class="iconbtn" id="sceneBtn" title="Describe the whole scene with AI">✨</button>
+      <button class="iconbtn" id="settingsBtn" title="Settings">⚙️</button>
+    </div>
+    <div id="chips"></div>
+  </div>
+  <div id="hint">Point at furniture or appliances…</div>
+  <div id="fps" class="hidden"></div>
+  <div id="bottom">
+    <button class="side" id="photoBtn2" title="Pick a photo">🖼️</button>
+    <button id="freezeBtn" title="Freeze frame">⏸</button>
+    <button class="side" id="flipBtn" title="Switch camera">🔄</button>
+  </div>
+</section>
+
+<div id="sheetBg"></div>
+
+<!-- object sheet -->
+<div class="sheet" id="sheet">
+  <div class="grab"></div>
+  <div class="head">
+    <img id="sThumb" alt="">
+    <div>
+      <h2 id="sName"></h2>
+      <div id="sSub"></div>
+      <span class="conf" id="sConf"></span>
+    </div>
+  </div>
+  <div id="sDesc"></div>
+  <div class="tip" id="sTip"></div>
+  <div class="actions">
+    <button class="act" id="speakBtn">🔊 Read aloud</button>
+    <button class="act primary" id="aiBtn">✨ Ask AI for more</button>
+  </div>
+  <div class="ask"><input id="askInput" placeholder="Ask about this… e.g. how do I clean it?" enterkeyhint="send"><button id="askBtn">Ask</button></div>
+  <div id="aiOut"></div>
+</div>
+
+<!-- scene sheet -->
+<div class="sheet" id="sceneSheet">
+  <div class="grab"></div>
+  <h2 class="sh">✨ What's in this room</h2>
+  <div class="note">AI looks at the whole frame, including things the on-device detector doesn't know (lamps, cabinets, rugs…).</div>
+  <div id="sceneOut"></div>
+</div>
+
+<!-- settings sheet -->
+<div class="sheet" id="setSheet">
+  <div class="grab"></div>
+  <h2 class="sh">Settings</h2>
+  <div class="field"><label>Language</label>
+    <select id="optLang"><option value="en">English</option><option value="vi">Tiếng Việt</option><option value="es">Español</option></select>
+  </div>
+  <div class="field"><label>Detection sensitivity: <span id="minLbl"></span></label>
+    <input type="range" id="optMin" min="30" max="90" step="5">
+    <div class="note">Lower shows more objects but more mistakes.</div>
+  </div>
+  <div class="field"><label>Detector</label>
+    <select id="optBase"><option value="lite_mobilenet_v2">Fast (best for phones)</option><option value="mobilenet_v2">Accurate (slower)</option></select>
+  </div>
+  <div class="toggle">Read new objects aloud<input type="checkbox" id="optSpeak"></div>
+  <div class="toggle">Show confidence %<input type="checkbox" id="optPct"></div>
+  <div class="toggle">Show speed (FPS)<input type="checkbox" id="optFps"></div>
+  <div class="field"><label>Anthropic API key (for ✨ Ask AI)</label>
+    <input type="password" id="optKey" placeholder="sk-ant-…" autocomplete="off">
+    <div class="note">Optional. Stored only in this browser and sent only to api.anthropic.com when you tap Ask AI. Fine for a personal prototype; a public app should call the AI through your own server instead.</div>
+  </div>
+  <div class="field"><label>AI model</label><input type="text" id="optModel"></div>
+</div>
+
+<input type="file" id="fileIn" accept="image/*" class="hidden">
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+// =====================================================================
+//  Object knowledge base (the 80 COCO classes the on-device model knows)
+//  [class, emoji, English name, Vietnamese, Spanish, room, description, tip]
+// =====================================================================
+const KB_ROWS = [
+ ['chair','🪑','Chair','Ghế','Silla','Dining room · Office','A single seat with a back, usually with four legs. Homes use them at dining tables, desks and as accent seating.','Felt pads under the legs stop scratches on hardwood floors.'],
+ ['couch','🛋️','Sofa','Ghế sofa','Sofá','Living room','An upholstered seat for two or more people, the centerpiece of most living rooms. Common styles include sectional, loveseat and sleeper sofas.','Flip and rotate the cushions every few weeks so they wear evenly.'],
+ ['bed','🛏️','Bed','Giường','Cama','Bedroom','A frame that holds a mattress for sleeping. Common sizes in the US are twin, full, queen (60×80 in) and king (76×80 in).','Rotate the mattress every 3 to 6 months and wash the bedding weekly.'],
+ ['dining table','🍽️','Table','Bàn','Mesa','Dining room · Kitchen','A flat-topped table for eating or working. The detector uses "dining table" for most tables, including desks and coffee tables.','Allow about 24 in of table edge per person when seating guests.'],
+ ['tv','📺','TV','Tivi','Televisor','Living room · Bedroom','A television screen for shows, movies and games. Most modern sets are flat LED/OLED panels sized by their diagonal in inches.','For comfortable viewing, sit about 1.5 times the screen size away (a 55-inch TV is about 7 ft).'],
+ ['laptop','💻','Laptop','Máy tính xách tay','Portátil','Office · Anywhere','A portable computer with a built-in screen, keyboard and battery.','Keep vents clear: using it on a bed or pillow traps heat.'],
+ ['mouse','🖱️','Computer mouse','Chuột máy tính','Ratón','Office','A handheld pointing device that moves the cursor on a computer screen.','A mouse pad helps optical sensors track smoothly on glossy desks.'],
+ ['remote','🎮','Remote control','Điều khiển từ xa','Control remoto','Living room','A handheld controller for a TV, streaming box or other device, usually infrared or Bluetooth.','Wipe it with a disinfecting cloth regularly; it\'s one of the most-touched items in a home.'],
+ ['keyboard','⌨️','Keyboard','Bàn phím','Teclado','Office','A set of keys for typing into a computer, wired or wireless.','Turn it upside down and tap gently to clear crumbs, or use compressed air.'],
+ ['cell phone','📱','Phone','Điện thoại','Teléfono móvil','Anywhere','A mobile phone, most likely a smartphone with a touchscreen and camera.','Avoid leaving it charging under a pillow, where heat builds up.'],
+ ['microwave','♨️','Microwave','Lò vi sóng','Microondas','Kitchen','An oven that heats food quickly using microwave energy, either on the counter or built in over the range.','Never run it empty, and keep metal (foil, twist ties) out of it.'],
+ ['oven','🍳','Oven / Range','Lò nướng','Horno','Kitchen','An appliance for baking and roasting, often combined with a cooktop as a range. It runs on gas or electricity.','With a gas range, run the hood fan while cooking for better air quality.'],
+ ['toaster','🍞','Toaster','Máy nướng bánh mì','Tostadora','Kitchen','A small countertop appliance that browns bread with heated coils.','Empty the crumb tray often; built-up crumbs can smoke or catch fire.'],
+ ['sink','🚰','Sink','Bồn rửa','Fregadero','Kitchen · Bathroom','A basin with a faucet and drain for washing dishes, hands or produce.','A monthly flush of hot water with baking soda and vinegar helps keep drains clear.'],
+ ['refrigerator','🧊','Refrigerator','Tủ lạnh','Refrigerador','Kitchen','A cooling appliance that keeps food fresh. Common layouts are top-freezer, side-by-side and French-door.','Keep the fridge at or below 40 °F (4 °C) and the freezer at 0 °F (-18 °C).'],
+ ['toilet','🚽','Toilet','Bồn cầu','Inodoro','Bathroom','A plumbing fixture for waste, with a bowl and usually a tank that refills after each flush.','If it keeps running, the flapper inside the tank is often worn and cheap to replace.'],
+ ['potted plant','🪴','Potted plant','Chậu cây','Planta en maceta','Anywhere','A plant growing in a container. Indoor favorites include pothos, snake plants and monsteras.','Most houseplants die from overwatering. Check that the top inch of soil is dry first.'],
+ ['book','📚','Book','Sách','Libro','Living room · Bedroom','A printed or bound book, or a row of them on a shelf.','Store books upright and out of direct sun to keep spines from fading.'],
+ ['clock','🕰️','Clock','Đồng hồ','Reloj','Anywhere','A wall, desk or mantel clock that shows the time.','Change the batteries when daylight saving time changes, along with smoke alarms.'],
+ ['vase','🏺','Vase','Bình hoa','Jarrón','Living room · Dining room','A decorative container for flowers or display, made of glass, ceramic or metal.','Change the water every two days and trim stems at an angle to make flowers last longer.'],
+ ['scissors','✂️','Scissors','Kéo','Tijeras','Office · Kitchen','A hand tool with two crossing blades for cutting.','Keep a separate pair just for food; kitchen shears clean best in the dishwasher.'],
+ ['teddy bear','🧸','Teddy bear','Gấu bông','Osito de peluche','Kids\' room','A soft stuffed toy bear.','Most plush toys can go in the washer inside a pillowcase on a gentle cycle.'],
+ ['hair drier','💨','Hair dryer','Máy sấy tóc','Secador de pelo','Bathroom','A handheld blower that dries hair with heated air.','Clean the lint filter on the back so it doesn\'t overheat.'],
+ ['toothbrush','🪥','Toothbrush','Bàn chải đánh răng','Cepillo de dientes','Bathroom','A small brush for cleaning teeth, manual or electric.','Replace it (or the brush head) every 3 to 4 months.'],
+ ['bottle','🧴','Bottle','Chai','Botella','Kitchen · Anywhere','A container for drinks, sauces or cleaning products.','Keep cleaning-product bottles away from food areas and out of children\'s reach.'],
+ ['wine glass','🍷','Wine glass','Ly rượu vang','Copa de vino','Kitchen · Dining room','A stemmed glass for wine.','Hand-wash fine stemware, holding the bowl rather than the stem.'],
+ ['cup','☕','Cup / Mug','Cốc','Taza','Kitchen','A cup or mug for coffee, tea or other drinks.','A paste of baking soda and water removes coffee and tea stains.'],
+ ['fork','🍴','Fork','Nĩa','Tenedor','Kitchen','A pronged eating utensil.','Load forks handle-down in the dishwasher for the best clean.'],
+ ['knife','🔪','Knife','Dao','Cuchillo','Kitchen','A bladed tool for cutting food.','Hand-wash good kitchen knives; dishwashers dull and chip the edges.'],
+ ['spoon','🥄','Spoon','Thìa','Cuchara','Kitchen','A utensil with a shallow bowl for eating or stirring.','Wooden spoons last longer if you hand-wash them and oil them occasionally.'],
+ ['bowl','🥣','Bowl','Bát','Tazón','Kitchen','A round, deep dish for soup, cereal, salad or mixing.','Check the bottom for a "microwave safe" mark before heating.'],
+ ['banana','🍌','Banana','Chuối','Plátano','Kitchen','A banana. Fruit keeps best in a bowl on the counter.','Store bananas apart from other fruit; they release gas that speeds ripening.'],
+ ['apple','🍎','Apple','Táo','Manzana','Kitchen','An apple.','Apples keep for weeks in the fridge crisper drawer.'],
+ ['orange','🍊','Orange','Cam','Naranja','Kitchen','An orange or other citrus fruit.','Citrus keeps about a week on the counter and longer in the fridge.'],
+ ['sandwich','🥪','Sandwich','Bánh mì kẹp','Sándwich','Kitchen','A sandwich.','Refrigerate sandwiches with meat or mayo within 2 hours.'],
+ ['broccoli','🥦','Broccoli','Bông cải xanh','Brócoli','Kitchen','Broccoli.','Store it unwashed in the fridge and use it within a few days.'],
+ ['carrot','🥕','Carrot','Cà rốt','Zanahoria','Kitchen','A carrot.','Remove green tops before storing so the carrots stay crisp.'],
+ ['hot dog','🌭','Hot dog','Xúc xích kẹp','Perrito caliente','Kitchen','A hot dog.','Opened hot dog packages keep about a week in the fridge.'],
+ ['pizza','🍕','Pizza','Pizza','Pizza','Kitchen','A pizza.','Reheat slices in a skillet for a crisp crust instead of the microwave.'],
+ ['donut','🍩','Donut','Bánh vòng','Dona','Kitchen','A donut.','Donuts are best the same day; store extras in an airtight container.'],
+ ['cake','🎂','Cake','Bánh ngọt','Pastel','Kitchen','A cake.','Frosted cakes with cream or cream cheese go in the fridge.'],
+ ['backpack','🎒','Backpack','Ba lô','Mochila','Entryway · Bedroom','A bag carried on the back.','Hooks by the door give backpacks a home and keep the floor clear.'],
+ ['umbrella','☂️','Umbrella','Ô (dù)','Paraguas','Entryway','A folding canopy for rain or sun.','Let it dry open before closing it to prevent mildew.'],
+ ['handbag','👜','Handbag','Túi xách','Bolso','Bedroom · Entryway','A purse or bag for carrying personal items.','Stuff leather bags with paper when storing them so they keep their shape.'],
+ ['tie','👔','Tie','Cà vạt','Corbata','Bedroom','A necktie.','Roll ties or hang them to avoid creases.'],
+ ['suitcase','🧳','Suitcase','Vali','Maleta','Closet · Garage','Luggage for travel.','Store smaller bags nested inside larger ones to save closet space.'],
+ ['bench','🪑','Bench','Ghế dài','Banco','Entryway · Bedroom','A long seat for two or more people, common in entryways, at dining tables or at the foot of a bed.','An entry bench with storage underneath keeps shoes tidy.'],
+ ['person','🧑','Person','Người','Persona','—','Someone is in the frame. Explainer is built for objects, so point it at furniture and appliances.','People aren\'t described or saved.'],
+ ['cat','🐈','Cat','Mèo','Gato','Anywhere','A cat, or possibly a cat-shaped decoration or toy.','Lilies and some other houseplants are toxic to cats; keep them out of reach.'],
+ ['dog','🐕','Dog','Chó','Perro','Anywhere','A dog, or possibly a dog-shaped toy or picture.','Chocolate, grapes and xylitol are dangerous for dogs.'],
+ ['bird','🐦','Bird','Chim','Pájaro','Anywhere','A bird: a pet, a decoration, or one seen through a window.','Window decals help keep wild birds from hitting the glass.'],
+ ['bicycle','🚲','Bicycle','Xe đạp','Bicicleta','Garage','A pedal-powered two-wheeler.','Wall or ceiling hooks free up garage floor space.'],
+ ['car','🚗','Car','Xe hơi','Coche','Garage · Outside','A car, in the garage or seen through a window.','Keep the door between the garage and the house closed to keep exhaust out.'],
+ ['motorcycle','🏍️','Motorcycle','Xe máy','Motocicleta','Garage','A motorcycle or scooter.','A battery tender keeps it ready if it sits all winter.'],
+ ['sports ball','⚽','Ball','Quả bóng','Pelota','Garage · Kids\' room','A ball for sports or play.','A mesh bag or bin by the door keeps balls corralled.'],
+ ['skateboard','🛹','Skateboard','Ván trượt','Monopatín','Garage','A skateboard.','Store it flat or on a rack, not where someone could step on it.'],
+ ['tennis racket','🎾','Tennis racket','Vợt tennis','Raqueta de tenis','Garage · Closet','A tennis racket.','Don\'t leave it in a hot car; heat weakens the strings.'],
+ ['baseball bat','🏏','Baseball bat','Gậy bóng chày','Bate de béisbol','Garage','A baseball bat.','Store bats upright in a bin or rack.'],
+ ['baseball glove','🧤','Baseball glove','Găng bóng chày','Guante de béisbol','Garage','A baseball glove.','Condition leather gloves once a season.'],
+ ['frisbee','🥏','Frisbee','Đĩa ném','Frisbi','Garage','A flying disc.','A flying disc.'],
+ ['kite','🪁','Kite','Diều','Cometa','Garage','A kite.','Wind the line neatly onto its spool to avoid tangles.'],
+ ['skis','🎿','Skis','Ván trượt tuyết','Esquís','Garage','A pair of skis.','Dry the edges after each trip to prevent rust.'],
+ ['snowboard','🏂','Snowboard','Ván trượt tuyết đơn','Snowboard','Garage','A snowboard.','Store it with a coat of wax over the summer.'],
+ ['surfboard','🏄','Surfboard','Ván lướt sóng','Tabla de surf','Garage','A surfboard.','Keep it out of direct sun to protect the wax and finish.'],
+ ['airplane','✈️','Airplane','Máy bay','Avión','—','An airplane, most likely a toy, model or picture indoors.',''],
+ ['bus','🚌','Bus','Xe buýt','Autobús','—','A bus, most likely a toy or seen outside.',''],
+ ['train','🚆','Train','Tàu hỏa','Tren','—','A train, most likely a toy set or picture.',''],
+ ['truck','🚚','Truck','Xe tải','Camión','Garage · Outside','A truck, most likely a toy or seen outside.',''],
+ ['boat','⛵','Boat','Thuyền','Barco','—','A boat, most likely a model, picture or decoration.',''],
+ ['traffic light','🚦','Traffic light','Đèn giao thông','Semáforo','—','A traffic light, most likely seen outside or in a picture.',''],
+ ['fire hydrant','🚒','Fire hydrant','Trụ cứu hỏa','Hidrante','—','A fire hydrant, most likely seen outside.',''],
+ ['stop sign','🛑','Stop sign','Biển dừng','Señal de alto','—','A stop sign, or decor that looks like one.',''],
+ ['parking meter','🅿️','Parking meter','Đồng hồ đỗ xe','Parquímetro','—','A parking meter, most likely seen outside.',''],
+ ['horse','🐎','Horse','Ngựa','Caballo','—','Most likely a horse figurine, toy or picture.',''],
+ ['sheep','🐑','Sheep','Cừu','Oveja','—','Most likely a sheep toy or decoration.',''],
+ ['cow','🐄','Cow','Bò','Vaca','—','Most likely a cow toy or decoration.',''],
+ ['elephant','🐘','Elephant','Voi','Elefante','—','Most likely an elephant figurine or toy.',''],
+ ['bear','🐻','Bear','Gấu','Oso','—','Most likely a bear figurine or toy.',''],
+ ['zebra','🦓','Zebra','Ngựa vằn','Cebra','—','Most likely a zebra toy or picture.',''],
+ ['giraffe','🦒','Giraffe','Hươu cao cổ','Jirafa','—','Most likely a giraffe toy or picture.',''],
+];
+const KB = {};
+for (const [c,e,en,vi,es,room,desc,tip] of KB_ROWS) KB[c] = {emoji:e,name:{en,vi,es},room,desc,tip};
+const info = cls => KB[cls] || {emoji:'❔',name:{en:cls,vi:cls,es:cls},room:'',desc:'An object.',tip:''};
+
+// =====================================================================
+//  State & settings
+// =====================================================================
+const $ = s => document.querySelector(s);
+const SKEY = 'explainer:settings:v1';
+const settings = Object.assign({lang:'en', minScore:0.55, base:'lite_mobilenet_v2', autoSpeak:false, showPct:false, showFps:false, apiKey:'', aiModel:'claude-haiku-5-5'},
+  (()=>{ try{ return JSON.parse(localStorage.getItem(SKEY)||'{}'); }catch(e){ return {}; } })());
+const save = () => { try{ localStorage.setItem(SKEY, JSON.stringify(settings)); }catch(e){} };
+const LANG = {en:{name:'English',tts:'en-US'}, vi:{name:'Vietnamese',tts:'vi-VN'}, es:{name:'Spanish',tts:'es-ES'}};
+const nameOf = cls => info(cls).name[settings.lang] || info(cls).name.en;
+
+const video=$('#video'), photo=$('#photo'), cv=$('#overlay'), ctx=cv.getContext('2d');
+let model=null, modelBase=null, stream=null, facing='environment';
+let source='video', frozen=false, running=false, busy=false;
+let tracks=[], nextId=1, lastDetect=0, fpsAvg=0;
+const spoken = new Map();
+
+// =====================================================================
+//  Startup
+// =====================================================================
+const statusEl=$('#status');
+function setStatus(t, err=false){ statusEl.textContent=t; statusEl.classList.toggle('err',err); }
+
+async function loadModel(){
+  if(model && modelBase===settings.base) return model;
+  setStatus('Loading the on-device AI model…');
+  try{ await tf.setBackend('webgl'); }catch(e){}
+  await tf.ready();
+  model = await cocoSsd.load({base:settings.base}); modelBase=settings.base;
+  setStatus('');
+  return model;
+}
+
+async function startCamera(){
+  if(!navigator.mediaDevices?.getUserMedia){
+    throw new Error(window.isSecureContext ? 'This browser can\'t open the camera.' : 'The camera only works over https:// (or localhost). Open Explainer from a secure link.');
+  }
+  stopCamera();
+  stream = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:facing}, width:{ideal:1280}, height:{ideal:720}}});
+  video.srcObject = stream;
+  await video.play();
+  video.style.transform = facing==='user' ? 'scaleX(-1)' : '';
+  cv.style.transform = video.style.transform;
+}
+function stopCamera(){ if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; } }
+
+$('#startBtn').onclick = async () => {
+  $('#startBtn').disabled=true;
+  try{
+    setStatus('Opening camera…');
+    await startCamera();
+    await loadModel();
+    enterApp('video');
+  }catch(e){
+    console.error(e);
+    const msg = e.name==='NotAllowedError' ? 'Camera permission was denied. Allow camera access in your browser settings and try again.'
+              : e.name==='NotFoundError' ? 'No camera found on this device. Try “Use a photo instead”.'
+              : (e.message||String(e));
+    setStatus(msg, true);
+  }finally{ $('#startBtn').disabled=false; }
+};
+$('#photoBtn').onclick = () => $('#fileIn').click();
+$('#photoBtn2').onclick = () => $('#fileIn').click();
+
+$('#fileIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value=''; if(!f) return;
+  try{
+    setStatus('Loading photo…');
+    photo.src = URL.createObjectURL(f);
+    await photo.decode();
+    await loadModel();
+    enterApp('photo');
+    tracks=[]; const preds = await model.detect(photo, 30, settings.minScore);
+    const now=performance.now();
+    tracks = preds.map(p=>({id:nextId++, cls:p.class, box:[...p.bbox], target:p.bbox, score:p.score, last:now, hits:9}));
+    showHint(tracks.length ? '' : 'Nothing recognized. Tap ✨ to ask AI about this photo.');
+  }catch(err){ console.error(err); setStatus('Could not read that photo.', true); }
+};
+
+function enterApp(src){
+  source=src;
+  $('#start').classList.add('hidden'); $('#app').classList.remove('hidden');
+  const isPhoto = src==='photo';
+  photo.classList.toggle('hidden', !isPhoto); video.classList.toggle('hidden', isPhoto);
+  if(isPhoto){ stopCamera(); cv.style.transform=''; }
+  frozen = isPhoto; updateFreezeUI();
+  $('#liveTag').textContent = isPhoto ? '● PHOTO' : '● LIVE';
+  $('#flipBtn').innerHTML = isPhoto ? '📷' : '🔄';
+  resize();
+  if(!running){ running=true; requestAnimationFrame(frameLoop); }
+  showHint(isPhoto ? '' : 'Point at furniture or appliances…');
+}
+
+// =====================================================================
+//  Detection + tracking
+// =====================================================================
+function iou(a,b){
+  const x1=Math.max(a[0],b[0]), y1=Math.max(a[1],b[1]), x2=Math.min(a[0]+a[2],b[0]+b[2]), y2=Math.min(a[1]+a[3],b[1]+b[3]);
+  const inter=Math.max(0,x2-x1)*Math.max(0,y2-y1); return inter/(a[2]*a[3]+b[2]*b[3]-inter+1e-6);
+}
+function updateTracks(preds, now){
+  for(const t of tracks) t.matched=false;
+  for(const p of preds){
+    let best=null, bv=0.2;
+    for(const t of tracks){ if(t.matched || t.cls!==p.class) continue; const v=iou(t.target,p.bbox); if(v>bv){ bv=v; best=t; } }
+    if(best){ best.target=p.bbox; best.score=best.score*0.6+p.score*0.4; best.last=now; best.hits++; best.matched=true; }
+    else tracks.push({id:nextId++, cls:p.class, box:[...p.bbox], target:p.bbox, score:p.score, last:now, hits:1, matched:true});
+  }
+  tracks = tracks.filter(t => now - t.last < 800);
+}
+const visibleTracks = () => tracks.filter(t => t.hits>=2 || source==='photo');
+
+async function detectOnce(){
+  if(busy || !model || frozen || source!=='video' || video.readyState<2) return;
+  busy=true;
+  const t0=performance.now();
+  try{
+    const preds = await model.detect(video, 20, settings.minScore);
+    const now=performance.now();
+    updateTracks(preds, now);
+    const dt=now-lastDetect; lastDetect=now; if(dt<2000) fpsAvg = fpsAvg ? fpsAvg*0.85+(1000/dt)*0.15 : 1000/dt;
+    autoSpeak(now);
+  }catch(e){ console.warn(e); }
+  busy=false;
+}
+
+function autoSpeak(now){
+  if(!settings.autoSpeak) return;
+  for(const t of visibleTracks()){
+    const last=spoken.get(t.cls)||0;
+    if(t.hits===3 && now-last>12000){ spoken.set(t.cls,now); speak(nameOf(t.cls)); break; }
+  }
+}
+
+// =====================================================================
+//  Drawing
+// =====================================================================
+function srcSize(){ return source==='photo' ? [photo.naturalWidth, photo.naturalHeight] : [video.videoWidth||1280, video.videoHeight||720]; }
+function geom(){
+  const W=cv.clientWidth, H=cv.clientHeight, [sw,sh]=srcSize();
+  const s = source==='photo' ? Math.min(W/sw,H/sh) : Math.max(W/sw,H/sh);
+  return {s, ox:(W-sw*s)/2, oy:(H-sh*s)/2, W, H};
+}
+function resize(){
+  const dpr=Math.min(devicePixelRatio||1,2);
+  cv.width=Math.round(cv.clientWidth*dpr); cv.height=Math.round(cv.clientHeight*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize', resize);
+
+function colorFor(cls){ let h=0; for(const c of cls) h=(h*31+c.charCodeAt(0))%360; return `hsl(${h},85%,62%)`; }
+function rr(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+let selectedId=null, topH=0, topT=0;
+function topBarH(){ const n=performance.now(); if(n-topT>500){ topT=n; topH=$('#top').offsetHeight-14; } return topH; }
+function draw(){
+  const g=geom(); ctx.clearRect(0,0,g.W,g.H);
+  const mirror = source==='video' && facing==='user';
+  for(const t of visibleTracks()){
+    for(let i=0;i<4;i++) t.box[i] += (t.target[i]-t.box[i])*0.35;   // smooth motion
+    const [bx,by,bw,bh]=t.box;
+    const x=g.ox+bx*g.s, y=g.oy+by*g.s, w=bw*g.s, h=bh*g.s;
+    const col=colorFor(t.cls), sel=t.id===selectedId;
+    // box with corner brackets
+    ctx.lineWidth = sel?3.5:2.2; ctx.strokeStyle=col; ctx.globalAlpha=0.9;
+    const c=Math.min(22,w/4,h/4);
+    ctx.beginPath();
+    ctx.moveTo(x,y+c); ctx.lineTo(x,y); ctx.lineTo(x+c,y);
+    ctx.moveTo(x+w-c,y); ctx.lineTo(x+w,y); ctx.lineTo(x+w,y+c);
+    ctx.moveTo(x+w,y+h-c); ctx.lineTo(x+w,y+h); ctx.lineTo(x+w-c,y+h);
+    ctx.moveTo(x+c,y+h); ctx.lineTo(x,y+h); ctx.lineTo(x,y+h-c);
+    ctx.stroke();
+    ctx.globalAlpha = sel?0.22:0.08; ctx.fillStyle=col; ctx.fillRect(x,y,w,h); ctx.globalAlpha=1;
+    // label pill (drawn un-mirrored so text reads correctly)
+    const label = `${info(t.cls).emoji} ${nameOf(t.cls)}${settings.showPct?`  ${Math.round(t.score*100)}%`:''}`;
+    ctx.font='600 15px system-ui,-apple-system,sans-serif';
+    const tw=ctx.measureText(label).width+20, th=28;
+    // canvas is CSS-mirrored for the selfie camera: flip each pill in place so its text reads normally
+    const lx = mirror ? Math.max(6,Math.min(x+w-tw, g.W-tw-6)) : Math.max(6,Math.min(x,g.W-tw-6));
+    const topSafe=topBarH(); let ly = y-th-6; if(ly<topSafe) ly=Math.max(topSafe, y+6);
+    ctx.save(); if(mirror){ ctx.translate(lx+tw/2,0); ctx.scale(-1,1); ctx.translate(-(lx+tw/2),0); }
+    ctx.fillStyle='rgba(12,15,22,.78)'; rr(lx,ly,tw,th,14); ctx.fill();
+    ctx.fillStyle=col; ctx.fillRect(lx+9,ly+th-5,tw-18,2);
+    ctx.fillStyle='#fff'; ctx.textBaseline='middle'; ctx.fillText(label,lx+10,ly+th/2-1);
+    ctx.restore();
+  }
+}
+
+function updateChips(){
+  const counts={}; for(const t of visibleTracks()) counts[t.cls]=(counts[t.cls]||0)+1;
+  const keys=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]);
+  const html=keys.map(k=>`<button class="chip" data-cls="${k}">${info(k).emoji} ${nameOf(k)}${counts[k]>1?`<b>×${counts[k]}</b>`:''}</button>`).join('');
+  const chips=$('#chips'); if(chips.dataset.h!==html){ chips.innerHTML=html; chips.dataset.h=html; }
+  if(keys.length) showHint('');
+}
+$('#chips').addEventListener('click', e=>{
+  const b=e.target.closest('.chip'); if(!b) return;
+  const t=visibleTracks().filter(t=>t.cls===b.dataset.cls).sort((a,b)=>b.score-a.score)[0]; if(t) openObject(t);
+});
+
+let hintTimer=null;
+function showHint(t){ const h=$('#hint'); if(!t){ h.style.opacity=0; return; } h.textContent=t; h.style.opacity=1; }
+
+let lastChip=0;
+function frameLoop(now){
+  if(!running) return;
+  detectOnce();
+  draw();
+  if(now-lastChip>300){ lastChip=now; updateChips(); const f=$('#fps'); f.classList.toggle('hidden',!settings.showFps||source!=='video'); f.textContent=`${fpsAvg.toFixed(1)} fps · ${tf.getBackend()}`; }
+  requestAnimationFrame(frameLoop);
+}
+
+// =====================================================================
+//  Interaction
+// =====================================================================
+cv.addEventListener('click', e=>{
+  const r=cv.getBoundingClientRect(), g=geom();
+  let px=e.clientX-r.left; const py=e.clientY-r.top;
+  if(source==='video' && facing==='user') px = g.W-px;
+  const sx=(px-g.ox)/g.s, sy=(py-g.oy)/g.s;
+  const hit=visibleTracks().filter(t=>{ const [x,y,w,h]=t.box; return sx>=x&&sx<=x+w&&sy>=y&&sy<=y+h; }).sort((a,b)=>a.box[2]*a.box[3]-b.box[2]*b.box[3])[0];
+  if(hit) openObject(hit);
+  else if(!visibleTracks().length) showHint('Nothing recognized here yet. Tap ✨ to ask AI about the whole view.');
+});
+
+function updateFreezeUI(){ const b=$('#freezeBtn'); b.classList.toggle('on',frozen); b.textContent = frozen?'▶':'⏸'; }
+$('#freezeBtn').onclick = ()=>{
+  if(source==='photo'){ startLive(); return; }
+  frozen=!frozen; if(frozen) video.pause(); else { video.play(); tracks.forEach(t=>t.last=performance.now()); }
+  updateFreezeUI(); $('#liveTag').textContent = frozen?'● PAUSED':'● LIVE';
+};
+async function startLive(){
+  try{ await startCamera(); tracks=[]; enterApp('video'); }catch(e){ alert(e.message||e); }
+}
+$('#flipBtn').onclick = async ()=>{
+  if(source==='photo'){ startLive(); return; }
+  facing = facing==='environment' ? 'user' : 'environment';
+  try{ await startCamera(); tracks=[]; frozen=false; updateFreezeUI(); }catch(e){ alert(e.message||e); }
+};
+
+// ---------------- sheets ----------------
+const bg=$('#sheetBg');
+function openSheet(id){ document.querySelectorAll('.sheet').forEach(s=>s.classList.toggle('show',s.id===id)); bg.classList.add('show'); }
+function closeSheets(){ document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('show')); bg.classList.remove('show'); selectedId=null; speechSynthesis?.cancel(); }
+bg.onclick=closeSheets;
+document.querySelectorAll('.grab').forEach(g=>g.onclick=closeSheets);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeSheets(); });
+
+// crop of the current frame for a box (JPEG data URL)
+function grab(box=null, maxSide=768){
+  const el = source==='photo'?photo:video, [sw,sh]=srcSize();
+  let [x,y,w,h] = box || [0,0,sw,sh];
+  if(box){ const px=w*0.12, py=h*0.12; x=Math.max(0,x-px); y=Math.max(0,y-py); w=Math.min(sw-x,w+2*px); h=Math.min(sh-y,h+2*py); }
+  const k=Math.min(1,maxSide/Math.max(w,h)), c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k));
+  c.getContext('2d').drawImage(el,x,y,w,h,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',0.85);
+}
+
+let current=null;
+function openObject(t){
+  current={cls:t.cls, score:t.score, box:[...t.box], img:grab(t.box)};
+  selectedId=t.id;
+  const i=info(t.cls);
+  $('#sThumb').src=current.img;
+  $('#sName').innerHTML=`<span class="emoji">${i.emoji}</span>${esc(nameOf(t.cls))}`;
+  $('#sSub').textContent=[settings.lang!=='en'?i.name.en:'', i.room&&i.room!=='—'?i.room:''].filter(Boolean).join(' · ');
+  $('#sConf').textContent=`${Math.round(t.score*100)}% sure`;
+  $('#sDesc').textContent=i.desc;
+  $('#sTip').innerHTML = i.tip ? `<b>Tip:</b> ${esc(i.tip)}` : '';
+  $('#sTip').classList.toggle('hidden',!i.tip);
+  $('#aiOut').innerHTML=''; $('#askInput').value='';
+  openSheet('sheet');
+}
+$('#speakBtn').onclick=()=>{ if(!current) return; const i=info(current.cls); speak(`${nameOf(current.cls)}. ${settings.lang==='en'?i.desc:''}`); };
+
+// ---------------- speech ----------------
+function speak(text){
+  if(!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text); u.lang=LANG[settings.lang].tts; u.rate=1;
+  const v=speechSynthesis.getVoices().find(v=>v.lang && v.lang.toLowerCase().startsWith(settings.lang)); if(v) u.voice=v;
+  speechSynthesis.speak(u);
+}
+
+// ---------------- AI (optional, Claude) ----------------
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function md(s){ // tiny markdown: bullets, bold, paragraphs
+  const lines=esc(s).split('\n'); let out='', inList=false;
+  for(let l of lines){ l=l.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+    if(/^\s*[-*•]\s+/.test(l)){ if(!inList){ out+='<ul>'; inList=true; } out+=`<li>${l.replace(/^\s*[-*•]\s+/,'')}</li>`; }
+    else { if(inList){ out+='</ul>'; inList=false; } if(l.trim()) out+=`<p>${l.replace(/^#+\s*/,'')}</p>`; } }
+  return out+(inList?'</ul>':'');
+}
+async function askClaude(imgDataUrl, prompt){
+  if(!settings.apiKey) throw new Error('NO_KEY');
+  const res = await fetch('https://api.anthropic.com/v1/messages',{
+    method:'POST',
+    headers:{'content-type':'application/json','x-api-key':settings.apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:settings.aiModel, max_tokens:600, messages:[{role:'user',content:[
+      {type:'image',source:{type:'base64',media_type:'image/jpeg',data:imgDataUrl.split(',')[1]}},
+      {type:'text',text:prompt}]}]})
+  });
+  const j=await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(j?.error?.message || `AI request failed (${res.status})`);
+  return (j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n').trim();
+}
+function aiBox(el, html){ el.innerHTML=`<div class="ai"><div class="lbl">✨ AI</div>${html}</div>`; }
+async function runAI(el, img, prompt){
+  aiBox(el,'<span class="spin"></span>Looking closely…');
+  try{ aiBox(el, md(await askClaude(img, prompt))); }
+  catch(e){
+    if(e.message==='NO_KEY') aiBox(el,'To use Ask AI, add an Anthropic API key in <b>⚙️ Settings</b>. Everything else in Explainer works without one.');
+    else aiBox(el,`<span style="color:#ff9b9b">${esc(e.message)}</span>`);
+  }
+}
+const langName = () => LANG[settings.lang].name;
+$('#aiBtn').onclick=()=>{ if(!current) return;
+  runAI($('#aiOut'), current.img,
+   `This photo was taken inside a home. An on-device detector labeled the main object as "${info(current.cls).name.en}" (it may be wrong). `+
+   `Identify what the object really is and explain it for a curious homeowner in 3–5 short bullet points: what it is, likely style/material/type, notable details you can see, and one practical tip. `+
+   `If the detector label is wrong, say what it actually is first. Answer in ${langName()}. Keep it brief.`);
+};
+async function askQuestion(){ const q=$('#askInput').value.trim(); if(!q||!current) return;
+  runAI($('#aiOut'), current.img, `This photo was taken inside a home and shows an object (detector guess: "${info(current.cls).name.en}"). Answer the user's question about it concisely and practically. Question: ${q}\nAnswer in ${langName()}.`);
+}
+$('#askBtn').onclick=askQuestion;
+$('#askInput').addEventListener('keydown',e=>{ if(e.key==='Enter') askQuestion(); });
+
+$('#sceneBtn').onclick=()=>{
+  const img=grab(null,1024);
+  openSheet('sceneSheet');
+  runAI($('#sceneOut'), img, `This photo was taken inside a home. List the furniture, appliances and notable objects you can see, as a bullet list grouped by type. Give each a short description (style, material or what it's for). Finish with one sentence guessing what room this is. Answer in ${langName()}.`);
+};
+
+// ---------------- settings ----------------
+const optLang=$('#optLang'), optMin=$('#optMin'), optBase=$('#optBase');
+function fillSettings(){
+  optLang.value=settings.lang; optMin.value=Math.round(settings.minScore*100); $('#minLbl').textContent=optMin.value+'%';
+  optBase.value=settings.base; $('#optSpeak').checked=settings.autoSpeak; $('#optPct').checked=settings.showPct; $('#optFps').checked=settings.showFps;
+  $('#optKey').value=settings.apiKey; $('#optModel').value=settings.aiModel;
+}
+$('#settingsBtn').onclick=()=>{ fillSettings(); openSheet('setSheet'); };
+optLang.onchange=()=>{ settings.lang=optLang.value; save(); $('#chips').dataset.h=''; };
+optMin.oninput=()=>{ settings.minScore=optMin.value/100; $('#minLbl').textContent=optMin.value+'%'; save(); };
+optBase.onchange=async()=>{ settings.base=optBase.value; save(); showHint('Switching detector…'); await loadModel(); showHint(''); };
+$('#optSpeak').onchange=e=>{ settings.autoSpeak=e.target.checked; save(); if(settings.autoSpeak) speak(settings.lang==='vi'?'Đã bật đọc to':settings.lang==='es'?'Lectura activada':'Read aloud is on'); };
+$('#optPct').onchange=e=>{ settings.showPct=e.target.checked; save(); };
+$('#optFps').onchange=e=>{ settings.showFps=e.target.checked; save(); };
+$('#optKey').onchange=e=>{ settings.apiKey=e.target.value.trim(); save(); };
+$('#optModel').onchange=e=>{ settings.aiModel=e.target.value.trim()||'claude-haiku-5-5'; save(); };
+
+// pause detection when the tab is hidden (saves battery)
+document.addEventListener('visibilitychange',()=>{ if(document.hidden){ if(source==='video') video.pause(); } else if(source==='video' && !frozen) video.play(); });
+
+// warm up the model in the background while the user reads the start screen
+if(window.tf && window.cocoSsd) loadModel().catch(e=>setStatus('Could not load the detection model. Check your connection.',true));
+else setStatus('Could not load the AI libraries. Check your internet connection.',true);
+</script>
+</body>
+</html>

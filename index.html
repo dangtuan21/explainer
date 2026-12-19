@@ -169,8 +169,8 @@
     <div class="note">Lower shows more objects but more mistakes.</div>
   </div>
   <div class="field"><label>Detector</label>
-    <select id="optBase"><option value="yolo">Household+ · 600 objects (recommended)</option><option value="lite_mobilenet_v2">Classic · 80 objects, fastest</option><option value="mobilenet_v2">Classic · 80 objects, more accurate</option></select>
-    <div class="note">Household+ knows monitors, pictures, lamps, curtains, mirrors, shelves and more. First load downloads ~14 MB, then it's cached.</div>
+    <select id="optBase"><option value="smart">Smart · everyday objects + household extras (recommended)</option><option value="yolo11">Fast · 80 everyday objects only</option><option value="yolo">Household+ only · 600 object types</option><option value="lite_mobilenet_v2">Classic (older TensorFlow model)</option></select>
+    <div class="note">Smart uses a fast, accurate model for everyday things (cup, laptop, knife, clock…) plus a second model for monitors, pictures, lamps, curtains, mirrors and more. First load downloads ~25 MB, then it's cached.</div>
   </div>
   <div class="toggle">Use GPU when available (faster)<input type="checkbox" id="optGpu"></div>
   <div class="toggle">Read new objects aloud<input type="checkbox" id="optSpeak"></div>
@@ -366,9 +366,9 @@ const info = cls => KB[cls] || {emoji:'🔹',name:{en:cls,vi:cls,es:cls},room:''
 // =====================================================================
 const $ = s => document.querySelector(s);
 const SKEY = 'explainer:settings:v1';
-const settings = Object.assign({lang:'en', minScore:0.3, base:'yolo', gpu:true, autoSpeak:false, showPct:false, showFps:true, apiKey:'', aiModel:'claude-haiku-5-5'},
+const settings = Object.assign({lang:'en', minScore:0.35, base:'smart', gpu:true, autoSpeak:false, showPct:false, showFps:true, apiKey:'', aiModel:'claude-haiku-5-5'},
   (()=>{ try{ return JSON.parse(localStorage.getItem(SKEY)||'{}'); }catch(e){ return {}; } })());
-if(!settings.v3){ settings.v2=settings.v3=true; settings.base='yolo'; settings.minScore=0.3; settings.showFps=true; try{ localStorage.setItem(SKEY, JSON.stringify(settings)); }catch(e){} }
+if(!settings.v4){ settings.v2=settings.v3=settings.v4=true; settings.base='smart'; settings.minScore=0.35; settings.showFps=true; try{ localStorage.setItem(SKEY, JSON.stringify(settings)); }catch(e){} }
 const save = () => { try{ localStorage.setItem(SKEY, JSON.stringify(settings)); }catch(e){} };
 const LANG = {en:{name:'English',tts:'en-US'}, vi:{name:'Vietnamese',tts:'vi-VN'}, es:{name:'Spanish',tts:'es-ES'}};
 const nameOf = cls => info(cls).name[settings.lang] || info(cls).name.en;
@@ -391,13 +391,13 @@ function loadScript(src){
   return new Promise((res,rej)=>{ if([...document.scripts].some(s=>s.src===src)) return res();
     const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('Could not load '+src)); document.head.appendChild(s); });
 }
-let loading=null; const diag={top:'',selftest:'',err:''};
+let loading=null; const diag={top:'',selftest:'',err:'',extras:''};
 function loadModel(){
   if(model && modelBase===settings.base+(settings.gpu?':gpu':'')) return Promise.resolve(model);
   if(loading) return loading;
   loading=(async()=>{
     try{
-      model = settings.base==='yolo' ? await loadYolo() : await loadCoco(settings.base);
+      model = ['smart','yolo11','yolo'].includes(settings.base) ? await loadYoloFamily(settings.base) : await loadCoco(settings.base);
       modelBase=settings.base+(settings.gpu?':gpu':''); setStatus(''); return model;
     } finally { loading=null; }
   })();
@@ -413,77 +413,118 @@ async function loadCoco(base){
   return {kind:'coco', backend:()=>tf.getBackend(), detect:(el,max,min)=>m.detect(el,max,min)};
 }
 
-// Household+ : YOLOv8n trained on Open Images V7 (601 classes), run with ONNX Runtime Web
+// YOLO models run with ONNX Runtime Web
 const ORT='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
-async function fetchProgress(url,label){
+async function fetchProgress(url,onProgress){
   const r=await fetch(url); if(!r.ok) throw new Error(`Could not download ${url} (${r.status})`);
   const total=+r.headers.get('content-length')||0;
   if(!r.body || !total) return new Uint8Array(await r.arrayBuffer());
   const rd=r.body.getReader(), parts=[]; let got=0;
-  for(;;){ const {done,value}=await rd.read(); if(done) break; parts.push(value); got+=value.length;
-    setStatus(`${label} ${(got/1e6).toFixed(1)} / ${(total/1e6).toFixed(1)} MB`); }
+  for(;;){ const {done,value}=await rd.read(); if(done) break; parts.push(value); got+=value.length; onProgress?.(got,total); }
   const out=new Uint8Array(got); let o=0; for(const p of parts){ out.set(p,o); o+=p.length; } return out;
 }
-async function loadYolo(){
-  const wantGpu = settings.gpu && !!navigator.gpu;
-  setStatus('Loading detector…');
-  await loadScript(ORT+(wantGpu?'ort.webgpu.min.js':'ort.wasm.min.js'));
-  ort.env.wasm.wasmPaths=ORT;
-  const [bytes,names]=await Promise.all([
-    fetchProgress('models/yolov8n-oiv7.onnx','Downloading detector…'),
-    fetch('models/oiv7-names.json').then(r=>r.json())]);
-  setStatus('Starting detector…');
-  let session=null, backend='wasm';
-  if(wantGpu){
-    try{ session=await ort.InferenceSession.create(bytes,{executionProviders:['webgpu']}); backend='webgpu'; }
-    catch(e){ console.warn('WebGPU unavailable, using CPU',e); session=null; }
-  }
-  if(!session) session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
+// Two YOLO models:
+//   everyday : YOLO11n trained on COCO (80 common objects) - very accurate on cups, laptops, chairs, TVs...
+//   extras   : YOLOv8n trained on Open Images V7 (601 classes) - adds monitor, picture, poster, lamp, curtain, mirror...
+const MODELS={
+  everyday:{url:'models/yolo11n.onnx', names:'models/coco-names.json'},
+  extras:{url:'models/yolov8n-oiv7.onnx', names:'models/oiv7-names.json'},
+};
+let ortLoaded=null;
+function loadOrt(gpu){ return ortLoaded ??= loadScript(ORT+(gpu?'ort.webgpu.min.js':'ort.wasm.min.js')).then(()=>{ ort.env.wasm.wasmPaths=ORT; }); }
+function createSession(bytes,backend){
+  return ort.InferenceSession.create(bytes, backend==='webgpu' ? {executionProviders:['webgpu']} : {executionProviders:['wasm'],graphOptimizationLevel:'all'});
+}
+let chain=Promise.resolve();
+function serial(fn){ const p=chain.then(fn); chain=p.catch(()=>{}); return p; } // ONNX sessions must not run concurrently
+function nms(list,max,thr=0.5){ list.sort((a,b)=>b.score-a.score); const keep=[]; for(const p of list){ if(keep.length>=max) break; if(keep.every(k=>iou(k.bbox,p.bbox)<thr)) keep.push(p); } return keep; }
+
+async function makeRunner(spec, kind, onProgress){
+  const [bytes,names]=await Promise.all([fetchProgress(spec.url,onProgress), fetch(spec.names).then(r=>r.json())]);
   const S=416, cvs=document.createElement('canvas'); cvs.width=cvs.height=S;
   const c2=cvs.getContext('2d',{willReadFrequently:true}), input=new Float32Array(3*S*S);
-  const inName=session.inputNames[0], outName=session.outputNames[0];
   let bestS=null, bestC=null;
-  let chain=Promise.resolve();
-  const detect=(el,maxBoxes,minScore)=>{ const run=chain.then(()=>detectRaw(el,maxBoxes,minScore)); chain=run.catch(()=>{}); return run; }; // one run at a time
-  async function detectRaw(el,maxBoxes,minScore){
+  const r={names, kind, backend:null, session:null, top:''};
+  r.init=async backend=>{ if(r.session){ try{ await r.session.release?.(); }catch(e){} } r.session=await createSession(bytes,backend); r.backend=backend; };
+  const keyOf = kind==='everyday' ? nm=>nm : nm=>OIV_MAP[nm] ?? (KB[nm.toLowerCase()] ? nm.toLowerCase() : nm.replace(/\s*\(.*\)$/,''));
+  r.run=async(el,minScore,maxBoxes=25)=>{
     const sw=el.videoWidth||el.naturalWidth||el.width, sh=el.videoHeight||el.naturalHeight||el.height;
-    const r=Math.min(S/sw,S/sh), nw=Math.round(sw*r), nh=Math.round(sh*r), dx=(S-nw)/2, dy=(S-nh)/2;
+    const k=Math.min(S/sw,S/sh), nw=Math.round(sw*k), nh=Math.round(sh*k), dx=(S-nw)/2, dy=(S-nh)/2;
     c2.fillStyle='rgb(114,114,114)'; c2.fillRect(0,0,S,S); c2.drawImage(el,0,0,sw,sh,dx,dy,nw,nh);
     const px=c2.getImageData(0,0,S,S).data, A=S*S;
     for(let i=0,p=0;i<A;i++,p+=4){ input[i]=px[p]/255; input[i+A]=px[p+1]/255; input[i+2*A]=px[p+2]/255; }
-    const res=await session.run({[inName]:new ort.Tensor('float32',input,[1,3,S,S])});
-    const t=res[outName], C=t.dims[1]-4, N=t.dims[2], d=t.data;
+    const res=await r.session.run({[r.session.inputNames[0]]:new ort.Tensor('float32',input,[1,3,S,S])});
+    const t=res[r.session.outputNames[0]], C=t.dims[1]-4, N=t.dims[2], d=t.data;
     if(!bestS||bestS.length!==N){ bestS=new Float32Array(N); bestC=new Int16Array(N); }
     bestS.fill(0);
     for(let c=0;c<C;c++){ const off=(4+c)*N; for(let i=0;i<N;i++){ const v=d[off+i]; if(v>bestS[i]){ bestS[i]=v; bestC[i]=c; } } }
     const cand=[]; let top=0, topName='';
-    for(let i=0;i<N;i++){ const nm=names[bestC[i]]; if(OIV_HIDE.has(nm)) continue; if(bestS[i]>top){ top=bestS[i]; topName=nm; } if(bestS[i]<minScore) continue;
-      const w=d[2*N+i]/r, h=d[3*N+i]/r, x=(d[i]-dx)/r-w/2, y=(d[N+i]-dy)/r-h/2;
+    for(let i=0;i<N;i++){ const nm=names[bestC[i]]; if(kind==='extras' && OIV_HIDE.has(nm)) continue;
+      if(bestS[i]>top){ top=bestS[i]; topName=nm; } if(bestS[i]<minScore) continue;
+      const w=d[2*N+i]/k, h=d[3*N+i]/k, x=(d[i]-dx)/k-w/2, y=(d[N+i]-dy)/k-h/2;
       const x0=Math.max(0,x), y0=Math.max(0,y), x1=Math.min(sw,x+w), y1=Math.min(sh,y+h);
       if(x1-x0<4||y1-y0<4) continue;
-      const key=OIV_MAP[nm] ?? (KB[nm.toLowerCase()] ? nm.toLowerCase() : nm.replace(/\s*\(.*\)$/,''));
-      cand.push({bbox:[x0,y0,x1-x0,y1-y0], class:key, score:bestS[i]}); }
-    diag.top = topName ? `${topName} ${Math.round(top*100)}%` : '—';
-    cand.sort((a,b)=>b.score-a.score);
-    const keep=[]; // class-agnostic NMS (merges e.g. "Table" + "Kitchen table" on one object)
-    for(const p of cand){ if(keep.length>=maxBoxes) break; if(keep.every(k=>iou(k.bbox,p.bbox)<0.5)) keep.push(p); }
-    return keep;
-  }
+      cand.push({bbox:[x0,y0,x1-x0,y1-y0], class:keyOf(nm), score:bestS[i]}); }
+    r.top = topName ? `${topName} ${Math.round(top*100)}%` : '—';
+    return nms(cand,maxBoxes);
+  };
+  return r;
+}
+
+async function loadYoloFamily(mode){
+  const wantGpu = settings.gpu && !!navigator.gpu;
+  setStatus('Loading detector…');
+  await loadOrt(wantGpu);
+  const primary=await makeRunner(mode==='yolo'?MODELS.extras:MODELS.everyday, mode==='yolo'?'extras':'everyday',
+    (got,total)=>setStatus(`Downloading detector… ${(got/1e6).toFixed(1)} / ${(total/1e6).toFixed(1)} MB`));
+  const cocoSet=new Set((await fetch(MODELS.everyday.names).then(r=>r.json())));
+  setStatus('Starting detector…');
+  let backend = wantGpu?'webgpu':'wasm';
+  try{ await primary.init(backend); }catch(e){ console.warn('GPU unavailable, using CPU',e); backend='wasm'; await primary.init('wasm'); }
+
   // Self-test on a known photo of a cup: proves this device's GPU path gives real answers, fast enough.
   const test=new Image(); test.src='models/selftest.jpg'; await test.decode();
-  async function selfTest(){ const t0=performance.now(); const r=await detect(test,5,0.25); return {ok:r.some(d=>d.class==='cup'), ms:performance.now()-t0}; }
+  const selfTest=async()=>{ const t0=performance.now(); const r=await serial(()=>primary.run(test,0.25)); return {ok:r.some(d=>d.class==='cup'), ms:performance.now()-t0}; };
   let st=null;
   if(backend==='webgpu'){
     setStatus('Testing GPU…');
-    try{ await selfTest(); st=await selfTest(); }catch(e){ console.warn(e); st={ok:false,ms:0,err:e.message}; }
-    if(!st.ok || st.ms>2500){ console.warn('GPU self-test failed, using CPU',st);
-      try{ await session.release?.(); }catch(e){}
-      session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'}); backend='wasm'; st=null; }
+    try{ await selfTest(); st=await selfTest(); }catch(e){ console.warn(e); st={ok:false,ms:0}; }
+    if(!st.ok || st.ms>2500){ console.warn('GPU self-test failed, using CPU',st); backend='wasm'; await primary.init('wasm'); st=null; }
   }
   if(!st){ setStatus('Testing detector…'); st=await selfTest(); }
   diag.selftest = `${st.ok?'self-test ok':'self-test FAILED'} ${Math.round(st.ms)}ms`;
-  if(!st.ok) console.warn('Detector self-test did not find the cup',st);
-  return {kind:'yolo', backend:()=>backend, detect};
+
+  // Smart mode: fetch the household-extras model in the background; labels start working right away.
+  let extras=null;
+  if(mode==='smart'){
+    diag.extras='extras loading';
+    (async()=>{
+      const r=await makeRunner(MODELS.extras,'extras',(got,total)=>{ diag.extras=`extras ${Math.round(got/total*100)}%`; });
+      await r.init(backend); extras=r; diag.extras='extras on';
+    })().catch(e=>{ console.warn(e); diag.extras='extras unavailable'; });
+  }
+
+  const SCREENISH=new Set(['monitor','picture','poster']);
+  function merge(P,X,max){
+    const out=P.map(p=>({...p}));
+    for(const x of X){
+      if(cocoSet.has(x.class)) continue;                  // the everyday model is better at these
+      const ov=out.find(p=>iou(p.bbox,x.bbox)>0.45);
+      if(ov){ if(ov.class==='tv' && SCREENISH.has(x.class)){ ov.class=x.class; } continue; } // "TV" that is really a monitor/picture
+      out.push(x);
+    }
+    return nms(out,max,0.6);
+  }
+  let turn=0, lastP=[], lastX=[];
+  async function detect(el,maxBoxes,minScore){
+    const still = el.tagName!=='VIDEO';
+    const doX = !!extras && (still || (turn++ % 2===1));    // live video: models take turns, frame by frame
+    if(still || !doX) lastP = await serial(()=>primary.run(el,minScore,maxBoxes));
+    if(doX) lastX = await serial(()=>extras.run(el,Math.max(0.2,minScore*0.85),maxBoxes));
+    diag.top = primary.top;
+    return extras ? merge(lastP,lastX,maxBoxes) : lastP;
+  }
+  return {kind:mode, backend:()=>backend, detect};
 }
 
 async function startCamera(){
@@ -662,7 +703,7 @@ function frameLoop(now){
   if(!running) return;
   detectOnce();
   draw();
-  if(now-lastChip>300){ lastChip=now; updateChips(); const f=$('#fps'); f.classList.toggle('hidden',!settings.showFps); f.textContent=[`${fpsAvg.toFixed(1)} fps`, model?(model.backend()==='webgpu'?'GPU':model.backend()==='wasm'?'CPU':model.backend()):'loading…', diag.top&&`best: ${diag.top}`, `min ${Math.round(settings.minScore*100)}%`, diag.selftest, diag.err&&`⚠ ${diag.err}`].filter(Boolean).join(' · '); }
+  if(now-lastChip>300){ lastChip=now; updateChips(); const f=$('#fps'); f.classList.toggle('hidden',!settings.showFps); f.textContent=[`${fpsAvg.toFixed(1)} fps`, model?(model.backend()==='webgpu'?'GPU':model.backend()==='wasm'?'CPU':model.backend()):'loading…', diag.top&&`best: ${diag.top}`, `min ${Math.round(settings.minScore*100)}%`, diag.extras, diag.selftest, diag.err&&`⚠ ${diag.err}`].filter(Boolean).join(' · '); }
   requestAnimationFrame(frameLoop);
 }
 

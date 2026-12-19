@@ -169,8 +169,10 @@
     <div class="note">Lower shows more objects but more mistakes.</div>
   </div>
   <div class="field"><label>Detector</label>
-    <select id="optBase"><option value="lite_mobilenet_v2">Fast (best for phones)</option><option value="mobilenet_v2">Accurate (slower)</option></select>
+    <select id="optBase"><option value="yolo">Household+ · 600 objects (recommended)</option><option value="lite_mobilenet_v2">Classic · 80 objects, fastest</option><option value="mobilenet_v2">Classic · 80 objects, more accurate</option></select>
+    <div class="note">Household+ knows monitors, pictures, lamps, curtains, mirrors, shelves and more. First load downloads ~14 MB, then it's cached.</div>
   </div>
+  <div class="toggle">Use GPU when available (faster)<input type="checkbox" id="optGpu"></div>
   <div class="toggle">Read new objects aloud<input type="checkbox" id="optSpeak"></div>
   <div class="toggle">Show confidence %<input type="checkbox" id="optPct"></div>
   <div class="toggle">Show speed (FPS)<input type="checkbox" id="optFps"></div>
@@ -183,8 +185,6 @@
 
 <input type="file" id="fileIn" accept="image/*" class="hidden">
 
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 <script>
 // =====================================================================
 //  Object knowledge base (the 80 COCO classes the on-device model knows)
@@ -272,17 +272,103 @@ const KB_ROWS = [
  ['zebra','🦓','Zebra','Ngựa vằn','Cebra','—','Most likely a zebra toy or picture.',''],
  ['giraffe','🦒','Giraffe','Hươu cao cổ','Jirafa','—','Most likely a giraffe toy or picture.',''],
 ];
+// Extra household objects recognised by the Household+ (Open Images) detector
+KB_ROWS.push(
+ ['monitor','🖥️','Monitor','Màn hình máy tính','Monitor','Office','A computer display connected to a desktop or laptop. Sizes are measured diagonally; 24–27 in is typical for a home office.','Put the top of the screen at or slightly below eye level, about an arm\'s length away.'],
+ ['picture','🖼️','Picture','Tranh / Khung ảnh','Cuadro','Living room · Hallway','A framed photo, painting or print. Wall art is one of the easiest ways to give a room personality.','Gallery rule: hang art so its center sits about 57 in (145 cm) above the floor.'],
+ ['poster','🖼️','Poster','Áp phích','Póster','Bedroom · Office','A printed poster or art print, framed or unframed.','Removable adhesive strips hold light posters without damaging the paint.'],
+ ['lamp','💡','Lamp','Đèn','Lámpara','Living room · Bedroom','A table or floor lamp for reading light or accent lighting.','Warm bulbs (about 2700K) feel cozy in living spaces; cooler 4000K bulbs suit desks.'],
+ ['ceiling fan','🌀','Ceiling fan','Quạt trần','Ventilador de techo','Living room · Bedroom','A fan mounted on the ceiling, often with a light kit, that circulates air through the room.','Run it counter-clockwise in summer for a breeze, and clockwise on low in winter to push warm air down.'],
+ ['fan','🌀','Fan','Quạt','Ventilador','Anywhere','A standing, desk or box fan that moves air around the room.','Dust the blades and grille often; buildup cuts airflow.'],
+ ['curtain','🪟','Curtain','Rèm cửa','Cortina','Living room · Bedroom','Fabric panels over a window for privacy, light control and style.','Hang the rod 4–6 in above the window frame to make the ceiling look taller.'],
+ ['blinds','🪟','Window blinds','Rèm sáo','Persiana','Any room','Slatted window coverings that tilt to control light and privacy.','Wipe slats with a damp microfiber cloth; choose cordless blinds in homes with small children.'],
+ ['window','🪟','Window','Cửa sổ','Ventana','Any room','A glazed opening that lets in daylight and fresh air.','Check the seals each fall; drafty windows waste heating energy.'],
+ ['door','🚪','Door','Cửa','Puerta','Any room','A hinged or sliding panel between rooms or to the outside.','A squeaky hinge usually goes quiet with a drop of oil on the pin.'],
+ ['mirror','🪞','Mirror','Gương','Espejo','Bathroom · Bedroom · Hallway','A reflective glass panel. Mirrors also make small rooms feel bigger and brighter.','Clean with a microfiber cloth and a little vinegar and water to avoid streaks.'],
+ ['shelf','🗃️','Shelf','Kệ','Estante','Any room','A flat board or unit for storing and displaying things.','Anchor tall shelving to the wall, especially in homes with kids.'],
+ ['bookcase','📚','Bookcase','Tủ sách','Librería','Living room · Office','Open shelving made for books and display.','Anchor bookcases to the wall and keep heavy items on the lower shelves.'],
+ ['cabinet','🗄️','Cabinet','Tủ','Armario','Kitchen · Bathroom','Storage with doors: kitchen cabinets, a cupboard or a bathroom vanity.','Child-proof latches on lower cabinets keep cleaning products out of reach.'],
+ ['chest of drawers','🗄️','Dresser','Tủ ngăn kéo','Cómoda','Bedroom','A dresser with stacked drawers for clothes.','Anchor dressers to the wall; tip-overs are a real risk for small children.'],
+ ['drawer','🗄️','Drawer','Ngăn kéo','Cajón','Kitchen · Bedroom','A sliding storage box built into furniture or cabinets.','Drawer organizers stop small items from turning into a junk drawer.'],
+ ['nightstand','🛏️','Nightstand','Tủ đầu giường','Mesita de noche','Bedroom','A small table beside the bed for a lamp, phone and books.','Pick one roughly level with the top of your mattress.'],
+ ['wardrobe','🚪','Wardrobe','Tủ quần áo','Armario ropero','Bedroom','A tall freestanding cabinet for hanging clothes.','Anchor it to the wall and leave space for air so clothes don\'t get musty.'],
+ ['desk','🗂️','Desk','Bàn làm việc','Escritorio','Office · Bedroom','A work table for a computer, writing or homework.','A desk height of 28–30 in suits most adults; elbows should rest at about 90°.'],
+ ['coffee table','🛋️','Coffee table','Bàn trà','Mesa de centro','Living room','A low table in front of the sofa.','Leave 16–18 in between the sofa and the coffee table.'],
+ ['pillow','🛌','Pillow','Gối','Almohada','Bedroom · Living room','A cushion for sleeping or for decoration on a bed or sofa.','Replace bed pillows every 1–2 years.'],
+ ['towel','🧺','Towel','Khăn tắm','Toalla','Bathroom · Kitchen','A cloth for drying.','Wash towels every 3–4 uses and skip fabric softener so they stay absorbent.'],
+ ['bathtub','🛁','Bathtub','Bồn tắm','Bañera','Bathroom','A tub for bathing, often with a shower above it.','Re-caulk around the tub when the caulk cracks to stop leaks.'],
+ ['shower','🚿','Shower','Vòi sen','Ducha','Bathroom','A shower head or shower stall.','Soak a clogged shower head in vinegar overnight to clear mineral buildup.'],
+ ['tap','🚰','Faucet','Vòi nước','Grifo','Kitchen · Bathroom','A valve that controls the flow of water into a sink or tub.','A dripping faucet usually needs a cheap washer or cartridge.'],
+ ['countertop','🔲','Countertop','Mặt bàn bếp','Encimera','Kitchen · Bathroom','The work surface in a kitchen or bathroom, often laminate, granite or quartz.','Use cutting boards; knives dull and scratch most counters.'],
+ ['dishwasher','🍽️','Dishwasher','Máy rửa bát','Lavavajillas','Kitchen','An appliance that washes and dries dishes.','Clean the filter at the bottom every month.'],
+ ['washing machine','🧺','Washing machine','Máy giặt','Lavadora','Laundry','An appliance for washing clothes.','Leave the door open after washes to prevent musty smells.'],
+ ['kettle','🫖','Kettle','Ấm đun nước','Hervidor','Kitchen','A pot or electric kettle for boiling water.','Descale with vinegar if white mineral buildup appears.'],
+ ['teapot','🫖','Teapot','Ấm trà','Tetera','Kitchen','A pot for brewing and serving tea.','Rinse with hot water only to keep a clay teapot\'s seasoning.'],
+ ['coffee maker','☕','Coffee maker','Máy pha cà phê','Cafetera','Kitchen','A machine that brews coffee: drip, pod or espresso.','Run a vinegar cycle monthly to descale it.'],
+ ['blender','🥤','Blender','Máy xay sinh tố','Licuadora','Kitchen','An appliance for smoothies, soups and sauces.','Blend warm soapy water for 30 seconds to clean it fast.'],
+ ['plate','🍽️','Plate','Đĩa','Plato','Kitchen · Dining room','A flat dish for serving food.','Stack plates with a paper towel between them to prevent chips.'],
+ ['frying pan','🍳','Frying pan','Chảo','Sartén','Kitchen','A shallow pan for frying and searing.','Avoid metal utensils on nonstick pans.'],
+ ['cutting board','🪵','Cutting board','Thớt','Tabla de cortar','Kitchen','A board for chopping food.','Use separate boards for raw meat and for produce.'],
+ ['pitcher','🫗','Pitcher','Bình rót','Jarra','Kitchen','A jug for pouring water or drinks.','A pitcher.'],
+ ['candle','🕯️','Candle','Nến','Vela','Any room','A wax candle for light or fragrance.','Never leave a lit candle unattended.'],
+ ['fireplace','🔥','Fireplace','Lò sưởi','Chimenea','Living room','A fireplace or stove for heat and ambience.','Have the chimney or vent inspected once a year.'],
+ ['stairs','🪜','Stairs','Cầu thang','Escaleras','Hallway','A staircase between floors.','Good lighting and a sturdy handrail prevent most falls.'],
+ ['light switch','💡','Light switch','Công tắc đèn','Interruptor','Any room','A wall switch that controls lights or outlets.','A warm switch plate can mean a wiring problem; have an electrician look.'],
+ ['light bulb','💡','Light bulb','Bóng đèn','Bombilla','Any room','A light bulb.','LED bulbs use about 75% less energy than incandescent ones.'],
+ ['printer','🖨️','Printer','Máy in','Impresora','Office','A printer, often with a scanner built in.','Print a page every couple of weeks so inkjet nozzles don\'t dry out.'],
+ ['tablet','📱','Tablet','Máy tính bảng','Tableta','Anywhere','A touchscreen tablet computer.','Keep it out of hot cars; heat shortens battery life.'],
+ ['headphones','🎧','Headphones','Tai nghe','Auriculares','Anywhere','Over-ear or on-ear headphones.','Keep volume below about 60% for long listening.'],
+ ['telephone','☎️','Telephone','Điện thoại bàn','Teléfono','Office · Kitchen','A landline or desk phone.','A desk phone.'],
+ ['piano','🎹','Piano','Đàn piano','Piano','Living room','A piano or keyboard.','Tune an acoustic piano once or twice a year.'],
+ ['guitar','🎸','Guitar','Đàn ghi-ta','Guitarra','Bedroom · Living room','A guitar.','Store it away from heaters and direct sun to protect the wood.'],
+ ['box','📦','Box','Hộp','Caja','Anywhere','A storage or shipping box.','Clear bins with labels make stored items easy to find.'],
+ ['stool','🪑','Stool','Ghế đẩu','Taburete','Kitchen','A seat without a back, common at kitchen islands.','Counter stools are about 24–26 in tall; bar stools are about 28–30 in.'],
+ ['toilet paper','🧻','Toilet paper','Giấy vệ sinh','Papel higiénico','Bathroom','A roll of toilet paper.','A roll of toilet paper.'],
+ ['soap dispenser','🧼','Soap dispenser','Bình xà phòng','Dispensador de jabón','Bathroom · Kitchen','A pump bottle for hand or dish soap.','A soap dispenser.'],
+ ['crib','🛏️','Crib','Cũi em bé','Cuna','Nursery','A bed with high sides for a baby.','Keep the crib bare: a firm mattress, a fitted sheet and nothing else.'],
+ ['filing cabinet','🗄️','Filing cabinet','Tủ hồ sơ','Archivador','Office','A cabinet with drawers for papers and documents.','Open one drawer at a time so the cabinet doesn\'t tip.'],
+ ['watch','⌚','Watch','Đồng hồ đeo tay','Reloj de pulsera','Bedroom','A wristwatch.','A wristwatch.'],
+ ['glasses','👓','Glasses','Kính mắt','Gafas','Anywhere','A pair of eyeglasses.','Clean lenses with a microfiber cloth, not a shirt or paper towel.'],
+ ['toy','🧸','Toy','Đồ chơi','Juguete','Kids\' room','A toy.','A bin per toy type makes cleanup a quick game.'],
+ ['camera','📷','Camera','Máy ảnh','Cámara','Anywhere','A camera.','A camera.'],
+ ['calculator','🧮','Calculator','Máy tính bỏ túi','Calculadora','Office','A calculator.','A calculator.'],
+ ['pen','🖊️','Pen','Bút','Bolígrafo','Office','A pen.','A pen.'],
+);
+// map Household+ (Open Images) class names onto the knowledge base
+const OIV_MAP = {
+ 'Television':'tv','Computer monitor':'monitor','Picture frame':'picture','Poster':'poster',
+ 'Couch':'couch','Studio couch':'couch','Sofa bed':'couch','Table':'dining table','Kitchen & dining room table':'dining table',
+ 'Coffee table':'coffee table','Desk':'desk','Coffee cup':'cup','Mug':'cup','Measuring cup':'cup','Kitchen knife':'knife',
+ 'Wall clock':'clock','Alarm clock':'clock','Digital clock':'clock','Houseplant':'potted plant','Flowerpot':'potted plant',
+ 'Mobile phone':'cell phone','Telephone':'telephone','Corded phone':'telephone','Remote control':'remote',
+ 'Computer keyboard':'keyboard','Computer mouse':'mouse','Mouse':'Mouse (animal)','Microwave oven':'microwave','Gas stove':'oven',
+ 'Hair dryer':'hair drier','Person':'person','Man':'person','Woman':'person','Boy':'person','Girl':'person',
+ 'Cabinetry':'cabinet','Cupboard':'cabinet','Bathroom cabinet':'cabinet','Filing cabinet':'filing cabinet',
+ 'Mechanical fan':'fan','Ceiling fan':'ceiling fan','Window blind':'blinds','Pitcher (Container)':'pitcher','Jug':'pitcher',
+ 'Coffeemaker':'coffee maker','Tablet computer':'tablet','Infant bed':'crib','Mixing bowl':'bowl','Wood-burning stove':'fireplace',
+ 'Chest of drawers':'chest of drawers','Light switch':'light switch','Light bulb':'light bulb','Toilet paper':'toilet paper',
+ 'Soap dispenser':'soap dispenser','Washing machine':'washing machine','Cutting board':'cutting board','Frying pan':'frying pan',
+ 'Tap':'tap','Sunglasses':'glasses','Glasses':'glasses','Wine glass':'wine glass','Teddy bear':'teddy bear',
+};
+// Open Images "parent" classes and body parts we don't want as labels
+const OIV_HIDE = new Set(['Furniture','Tableware','Home appliance','Kitchen appliance','Kitchenware','Office supplies','Clothing','Fashion accessory',
+ 'Food','Plant','Tree','Flower','Human face','Human head','Human hair','Human body','Human arm','Human hand','Human leg','Human foot','Human eye',
+ 'Human nose','Human mouth','Human ear','Human beard','Mammal','Animal','Building','House','Vehicle','Land vehicle','Wheel','Tire','Auto part',
+ 'Bathroom accessory','Plumbing fixture','Luggage and bags','Sports equipment','Musical instrument','Drink','Fruit','Vegetable','Baked goods',
+ 'Snack','Dessert','Fast food','Seafood','Container','Cosmetics','Personal care','Footwear','Skyscraper','Tower','Office building','Window shade',
+ 'Tea','Coffee','Juice','Milk','Beer','Wine','Cocktail','Alcoholic beverage','Wall','Floor','Ceiling','Room' ]);
 const KB = {};
 for (const [c,e,en,vi,es,room,desc,tip] of KB_ROWS) KB[c] = {emoji:e,name:{en,vi,es},room,desc,tip};
-const info = cls => KB[cls] || {emoji:'❔',name:{en:cls,vi:cls,es:cls},room:'',desc:'An object.',tip:''};
+const info = cls => KB[cls] || {emoji:'🔹',name:{en:cls,vi:cls,es:cls},room:'',desc:`Explainer recognized this as "${cls}". Tap ✨ Ask AI for a closer look.`,tip:''};
 
 // =====================================================================
 //  State & settings
 // =====================================================================
 const $ = s => document.querySelector(s);
 const SKEY = 'explainer:settings:v1';
-const settings = Object.assign({lang:'en', minScore:0.55, base:'lite_mobilenet_v2', autoSpeak:false, showPct:false, showFps:false, apiKey:'', aiModel:'claude-haiku-5-5'},
+const settings = Object.assign({lang:'en', minScore:0.4, base:'yolo', gpu:true, autoSpeak:false, showPct:false, showFps:false, apiKey:'', aiModel:'claude-haiku-5-5'},
   (()=>{ try{ return JSON.parse(localStorage.getItem(SKEY)||'{}'); }catch(e){ return {}; } })());
+if(!settings.v2){ settings.v2=true; settings.base='yolo'; settings.minScore=0.4; try{ localStorage.setItem(SKEY, JSON.stringify(settings)); }catch(e){} }
 const save = () => { try{ localStorage.setItem(SKEY, JSON.stringify(settings)); }catch(e){} };
 const LANG = {en:{name:'English',tts:'en-US'}, vi:{name:'Vietnamese',tts:'vi-VN'}, es:{name:'Spanish',tts:'es-ES'}};
 const nameOf = cls => info(cls).name[settings.lang] || info(cls).name.en;
@@ -297,16 +383,93 @@ const spoken = new Map();
 //  Startup
 // =====================================================================
 const statusEl=$('#status');
-function setStatus(t, err=false){ statusEl.textContent=t; statusEl.classList.toggle('err',err); }
+function setStatus(t, err=false){ statusEl.textContent=t; statusEl.classList.toggle('err',err); if(!$('#app').classList.contains('hidden') && t) showHint(t); }
 
-async function loadModel(){
-  if(model && modelBase===settings.base) return model;
+// ---------------- detectors ----------------
+// model.detect(el, maxBoxes, minScore) -> [{bbox:[x,y,w,h] in source pixels, class, score}]
+function loadScript(src){
+  return new Promise((res,rej)=>{ if([...document.scripts].some(s=>s.src===src)) return res();
+    const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('Could not load '+src)); document.head.appendChild(s); });
+}
+let loading=null;
+function loadModel(){
+  if(model && modelBase===settings.base+(settings.gpu?':gpu':'')) return Promise.resolve(model);
+  if(loading) return loading;
+  loading=(async()=>{
+    try{
+      model = settings.base==='yolo' ? await loadYolo() : await loadCoco(settings.base);
+      modelBase=settings.base+(settings.gpu?':gpu':''); setStatus(''); return model;
+    } finally { loading=null; }
+  })();
+  return loading;
+}
+async function loadCoco(base){
   setStatus('Loading the on-device AI model…');
+  await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+  await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
   try{ await tf.setBackend('webgl'); }catch(e){}
   await tf.ready();
-  model = await cocoSsd.load({base:settings.base}); modelBase=settings.base;
-  setStatus('');
-  return model;
+  const m=await cocoSsd.load({base});
+  return {kind:'coco', backend:()=>tf.getBackend(), detect:(el,max,min)=>m.detect(el,max,min)};
+}
+
+// Household+ : YOLOv8n trained on Open Images V7 (601 classes), run with ONNX Runtime Web
+const ORT='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+async function fetchProgress(url,label){
+  const r=await fetch(url); if(!r.ok) throw new Error(`Could not download ${url} (${r.status})`);
+  const total=+r.headers.get('content-length')||0;
+  if(!r.body || !total) return new Uint8Array(await r.arrayBuffer());
+  const rd=r.body.getReader(), parts=[]; let got=0;
+  for(;;){ const {done,value}=await rd.read(); if(done) break; parts.push(value); got+=value.length;
+    setStatus(`${label} ${(got/1e6).toFixed(1)} / ${(total/1e6).toFixed(1)} MB`); }
+  const out=new Uint8Array(got); let o=0; for(const p of parts){ out.set(p,o); o+=p.length; } return out;
+}
+async function loadYolo(){
+  const wantGpu = settings.gpu && !!navigator.gpu;
+  setStatus('Loading detector…');
+  await loadScript(ORT+(wantGpu?'ort.webgpu.min.js':'ort.wasm.min.js'));
+  ort.env.wasm.wasmPaths=ORT;
+  const [bytes,names]=await Promise.all([
+    fetchProgress('models/yolov8n-oiv7.onnx','Downloading detector…'),
+    fetch('models/oiv7-names.json').then(r=>r.json())]);
+  setStatus('Starting detector…');
+  let session=null, backend='wasm';
+  if(wantGpu){
+    try{ session=await ort.InferenceSession.create(bytes,{executionProviders:['webgpu']}); backend='webgpu'; }
+    catch(e){ console.warn('WebGPU unavailable, using CPU',e); session=null; }
+  }
+  if(!session) session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
+  const S=416, cvs=document.createElement('canvas'); cvs.width=cvs.height=S;
+  const c2=cvs.getContext('2d',{willReadFrequently:true}), input=new Float32Array(3*S*S);
+  const inName=session.inputNames[0], outName=session.outputNames[0];
+  let bestS=null, bestC=null;
+  async function detect(el,maxBoxes,minScore){
+    const sw=el.videoWidth||el.naturalWidth||el.width, sh=el.videoHeight||el.naturalHeight||el.height;
+    const r=Math.min(S/sw,S/sh), nw=Math.round(sw*r), nh=Math.round(sh*r), dx=(S-nw)/2, dy=(S-nh)/2;
+    c2.fillStyle='rgb(114,114,114)'; c2.fillRect(0,0,S,S); c2.drawImage(el,0,0,sw,sh,dx,dy,nw,nh);
+    const px=c2.getImageData(0,0,S,S).data, A=S*S;
+    for(let i=0,p=0;i<A;i++,p+=4){ input[i]=px[p]/255; input[i+A]=px[p+1]/255; input[i+2*A]=px[p+2]/255; }
+    const res=await session.run({[inName]:new ort.Tensor('float32',input,[1,3,S,S])});
+    const t=res[outName], C=t.dims[1]-4, N=t.dims[2], d=t.data;
+    if(!bestS||bestS.length!==N){ bestS=new Float32Array(N); bestC=new Int16Array(N); }
+    bestS.fill(0);
+    for(let c=0;c<C;c++){ const off=(4+c)*N; for(let i=0;i<N;i++){ const v=d[off+i]; if(v>bestS[i]){ bestS[i]=v; bestC[i]=c; } } }
+    const cand=[];
+    for(let i=0;i<N;i++){ if(bestS[i]<minScore) continue; const nm=names[bestC[i]]; if(OIV_HIDE.has(nm)) continue;
+      const w=d[2*N+i]/r, h=d[3*N+i]/r, x=(d[i]-dx)/r-w/2, y=(d[N+i]-dy)/r-h/2;
+      const x0=Math.max(0,x), y0=Math.max(0,y), x1=Math.min(sw,x+w), y1=Math.min(sh,y+h);
+      if(x1-x0<4||y1-y0<4) continue;
+      const key=OIV_MAP[nm] ?? (KB[nm.toLowerCase()] ? nm.toLowerCase() : nm.replace(/\s*\(.*\)$/,''));
+      cand.push({bbox:[x0,y0,x1-x0,y1-y0], class:key, score:bestS[i]}); }
+    cand.sort((a,b)=>b.score-a.score);
+    const keep=[]; // class-agnostic NMS (merges e.g. "Table" + "Kitchen table" on one object)
+    for(const p of cand){ if(keep.length>=maxBoxes) break; if(keep.every(k=>iou(k.bbox,p.bbox)<0.5)) keep.push(p); }
+    return keep;
+  }
+  // warm-up run so the first real frame isn't slow (and to verify the GPU path works)
+  try{ const w=document.createElement('canvas'); w.width=w.height=64; await detect(w,1,0.99); }
+  catch(e){ if(backend==='webgpu'){ console.warn('WebGPU run failed, using CPU',e); session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm']}); backend='wasm'; } else throw e; }
+  return {kind:'yolo', backend:()=>backend, detect};
 }
 
 async function startCamera(){
@@ -484,7 +647,7 @@ function frameLoop(now){
   if(!running) return;
   detectOnce();
   draw();
-  if(now-lastChip>300){ lastChip=now; updateChips(); const f=$('#fps'); f.classList.toggle('hidden',!settings.showFps||source!=='video'); f.textContent=`${fpsAvg.toFixed(1)} fps · ${tf.getBackend()}`; }
+  if(now-lastChip>300){ lastChip=now; updateChips(); const f=$('#fps'); f.classList.toggle('hidden',!settings.showFps||source!=='video'); f.textContent=`${fpsAvg.toFixed(1)} fps · ${model?model.backend():''}`; }
   requestAnimationFrame(frameLoop);
 }
 
@@ -615,13 +778,15 @@ $('#sceneBtn').onclick=()=>{
 const optLang=$('#optLang'), optMin=$('#optMin'), optBase=$('#optBase');
 function fillSettings(){
   optLang.value=settings.lang; optMin.value=Math.round(settings.minScore*100); $('#minLbl').textContent=optMin.value+'%';
-  optBase.value=settings.base; $('#optSpeak').checked=settings.autoSpeak; $('#optPct').checked=settings.showPct; $('#optFps').checked=settings.showFps;
+  optBase.value=settings.base; $('#optGpu').checked=settings.gpu; $('#optSpeak').checked=settings.autoSpeak; $('#optPct').checked=settings.showPct; $('#optFps').checked=settings.showFps;
   $('#optKey').value=settings.apiKey; $('#optModel').value=settings.aiModel;
 }
 $('#settingsBtn').onclick=()=>{ fillSettings(); openSheet('setSheet'); };
 optLang.onchange=()=>{ settings.lang=optLang.value; save(); $('#chips').dataset.h=''; };
 optMin.oninput=()=>{ settings.minScore=optMin.value/100; $('#minLbl').textContent=optMin.value+'%'; save(); };
-optBase.onchange=async()=>{ settings.base=optBase.value; save(); showHint('Switching detector…'); await loadModel(); showHint(''); };
+async function switchDetector(){ save(); tracks=[]; showHint('Switching detector…'); const st=statusEl; try{ await loadModel(); showHint(''); }catch(e){ showHint('Could not load that detector: '+(e.message||e)); } }
+optBase.onchange=()=>{ settings.base=optBase.value; switchDetector(); };
+$('#optGpu').onchange=e=>{ settings.gpu=e.target.checked; switchDetector(); };
 $('#optSpeak').onchange=e=>{ settings.autoSpeak=e.target.checked; save(); if(settings.autoSpeak) speak(settings.lang==='vi'?'Đã bật đọc to':settings.lang==='es'?'Lectura activada':'Read aloud is on'); };
 $('#optPct').onchange=e=>{ settings.showPct=e.target.checked; save(); };
 $('#optFps').onchange=e=>{ settings.showFps=e.target.checked; save(); };
@@ -632,8 +797,7 @@ $('#optModel').onchange=e=>{ settings.aiModel=e.target.value.trim()||'claude-hai
 document.addEventListener('visibilitychange',()=>{ if(document.hidden){ if(source==='video') video.pause(); } else if(source==='video' && !frozen) video.play(); });
 
 // warm up the model in the background while the user reads the start screen
-if(window.tf && window.cocoSsd) loadModel().catch(e=>setStatus('Could not load the detection model. Check your connection.',true));
-else setStatus('Could not load the AI libraries. Check your internet connection.',true);
+loadModel().catch(e=>{ console.error(e); setStatus('Could not load the detection model. Check your connection and reload.',true); });
 </script>
 </body>
 </html>
